@@ -6,7 +6,7 @@ A Foxglove Studio extension panel for DVL bottom-lock, altitude, seabed clearanc
 
 - **DVL Status (`<prefix>/dvl/status`, `std_msgs/msg/String`)**: JSON payload with `{ locked, altitude_m, vx_mps, vy_mps, vz_mps, confidence_pct, age_s, updates }` (optional `seabed_slope_deg` / `slope_deg`).
 - **GNSS (`<prefix>/mav/global_position`, `sensor_msgs/msg/NavSatFix`)**: Fix status, latitude, longitude, altitude, and horizontal position covariance (`position_covariance`).
-- **Diagnostics (`/diagnostics`, `diagnostic_msgs/msg/DiagnosticArray`)**: Key-value pairs for `gps_fix` (or `fix_type` / `rtk_status`), `satellites` (or `satellites_visible` / `num_sat`), and optional `hdop`.
+- **Diagnostics (`/diagnostics`, `diagnostic_msgs/msg/DiagnosticArray`)**: Key-value pairs of the selected vehicle's status for `gps_fix` (or `fix_type` / `rtk_status`), `satellites` (or `satellites_visible` / `num_sat`), and optional `hdop`.
 
 When `prefix` is empty, the panel auto-detects the vehicle prefix from the first available `*/dvl/status` or `*/odometry` topic.
 

@@ -110,8 +110,12 @@ const COLOR_SEABED_FILL = "#19222c";
 const FONT_SANS = "system-ui, -apple-system, sans-serif";
 const FONT_MONO = "ui-monospace, monospace";
 
+function rosName(name: string): string {
+  return name.replace(/[^A-Za-z0-9_]/g, "_");
+}
+
 function normalizePrefix(raw: string): string {
-  const trimmed = raw.trim();
+  const trimmed = raw.trim().replace(/[^A-Za-z0-9_/]/g, "_");
   if (trimmed.length === 0 || trimmed === "/") {
     return "";
   }
@@ -139,11 +143,11 @@ function detectPrefix(topics: Immutable<Topic[]> | undefined): string {
   }
   const dvlMatch = topics.find((t) => t.name.endsWith("/dvl/status"));
   if (dvlMatch) {
-    return normalizePrefix(dvlMatch.name.slice(0, -"/dvl/status".length));
+    return dvlMatch.name.slice(0, -"/dvl/status".length);
   }
   const odomMatch = topics.find((t) => t.name.endsWith("/odometry"));
   if (odomMatch) {
-    return normalizePrefix(odomMatch.name.slice(0, -"/odometry".length));
+    return odomMatch.name.slice(0, -"/odometry".length);
   }
   return "";
 }
@@ -232,8 +236,17 @@ function parseNavSatFix(msg: NavSatFixMsg): NavSatFixData | null {
   };
 }
 
-function parseDiagnosticsGnss(msg: DiagnosticArrayMsg): DiagnosticsGnssData | null {
-  const statuses: readonly DiagnosticStatusMsg[] = Array.isArray(msg.status) ? msg.status : [];
+function parseDiagnosticsGnss(
+  msg: DiagnosticArrayMsg,
+  vehicleName: string,
+): DiagnosticsGnssData | null {
+  const all: readonly DiagnosticStatusMsg[] = Array.isArray(msg.status) ? msg.status : [];
+  const statuses =
+    vehicleName.length > 0
+      ? all.filter((entry) => typeof entry.name === "string" && rosName(entry.name) === vehicleName)
+      : all.length === 1
+        ? all
+        : [];
   if (statuses.length === 0) {
     return null;
   }
@@ -650,7 +663,6 @@ function DvlSonarPanel({ context }: { context: PanelExtensionContext }): ReactEl
       if (renderState.currentFrame && renderState.currentFrame.length > 0) {
         let latestDvl: DvlStatus | null = null;
         let latestNavSat: NavSatFixData | null = null;
-        let latestDiag: DiagnosticsGnssData | null = null;
 
         for (const msgEvent of renderState.currentFrame as readonly MessageEvent[]) {
           if (msgEvent.topic === resolvedDvlTopic) {
@@ -664,10 +676,12 @@ function DvlSonarPanel({ context }: { context: PanelExtensionContext }): ReactEl
               latestNavSat = parsed;
             }
           } else if (msgEvent.topic === resolvedDiagnosticsTopic) {
-            const parsed = parseDiagnosticsGnss(msgEvent.message as DiagnosticArrayMsg);
-            if (parsed != undefined) {
-              latestDiag = parsed;
-            }
+            setDiagGnss(
+              parseDiagnosticsGnss(
+                msgEvent.message as DiagnosticArrayMsg,
+                rosName(effectivePrefix.replace(/^\/+/, "")),
+              ),
+            );
           }
         }
 
@@ -687,16 +701,9 @@ function DvlSonarPanel({ context }: { context: PanelExtensionContext }): ReactEl
         if (latestNavSat != undefined) {
           setNavSat(latestNavSat);
         }
-        if (latestDiag != undefined) {
-          setDiagGnss((prev) => ({
-            gpsFix: latestDiag.gpsFix ?? prev?.gpsFix ?? null,
-            satellites: latestDiag.satellites ?? prev?.satellites ?? null,
-            hdop: latestDiag.hdop ?? prev?.hdop ?? null,
-          }));
-        }
       }
     };
-  }, [context, resolvedDvlTopic, resolvedGpsTopic, resolvedDiagnosticsTopic]);
+  }, [context, effectivePrefix, resolvedDvlTopic, resolvedGpsTopic, resolvedDiagnosticsTopic]);
 
   useEffect(() => {
     const subs = Array.from(
@@ -716,7 +723,7 @@ function DvlSonarPanel({ context }: { context: PanelExtensionContext }): ReactEl
 
   useEffect(() => {
     setDiagGnss(null);
-  }, [resolvedDiagnosticsTopic]);
+  }, [effectivePrefix, resolvedDiagnosticsTopic]);
 
   useEffect(() => {
     renderDone?.();
